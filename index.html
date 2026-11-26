@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📚 책 읽기 인증</title>
+<script src="config.js"></script>
+<style>
+  :root { --main:#ff8a3d; --main-d:#e8701f; --ok:#22a55a; --bg:#fff8f1; --text:#2b2b2b; --sub:#7a7a7a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:480px; margin:0 auto; padding:20px 16px 48px; }
+  h1 { font-size:26px; text-align:center; margin:8px 0 20px; }
+  h2 { font-size:20px; margin:0 0 14px; text-align:center; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; }
+  button { font:inherit; cursor:pointer; border:0; border-radius:14px; }
+  .grid button { background:#fff; padding:16px 8px; font-size:18px; font-weight:600; box-shadow:0 2px 6px rgba(0,0,0,.08); }
+  .grid button:active { transform:scale(.97); }
+  .link { background:none; color:var(--sub); text-decoration:underline; padding:8px; display:block; margin:16px auto 0; }
+  .me { text-align:center; font-size:20px; margin-bottom:6px; }
+  .me .link { display:inline; margin:0; font-size:14px; }
+  #weekBox { text-align:center; color:var(--sub); margin-bottom:22px; min-height:24px; }
+  .big { display:block; width:100%; padding:26px; font-size:24px; font-weight:700; color:#fff; background:var(--main); box-shadow:0 4px 12px rgba(255,138,61,.35); }
+  .big.on { background:#e5484d; animation:pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity:.75; } }
+  #timer { text-align:center; font-size:36px; font-variant-numeric:tabular-nums; margin:14px 0; }
+  #preview { margin-top:18px; background:#fff; padding:16px; border-radius:16px; }
+  #preview audio { width:100%; }
+  #fileName { text-align:center; margin:0 0 10px; word-break:break-all; }
+  .row { display:flex; gap:10px; margin-top:12px; }
+  .row button { flex:1; padding:16px; font-size:18px; font-weight:600; background:#eee; }
+  .row .primary { background:var(--ok); color:#fff; }
+  button:disabled { opacity:.5; }
+  details { margin-top:26px; background:#fff; border-radius:14px; padding:12px 14px; }
+  summary { cursor:pointer; color:var(--sub); }
+  details p { font-size:14px; color:var(--sub); }
+  #msg { text-align:center; min-height:22px; margin-top:16px; }
+  .err { color:#d33; }
+  .done { font-size:80px; text-align:center; margin-top:20px; }
+  #stars { text-align:center; font-size:34px; letter-spacing:4px; margin:10px 0 24px; }
+  #doneText { text-align:center; font-size:18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📚 책 읽기 인증</h1>
+
+  <section id="step-load"><p id="loadMsg" style="text-align:center">불러오는 중...</p></section>
+
+  <section id="step-class" hidden>
+    <h2>우리 반을 골라요</h2>
+    <div id="classList" class="grid"></div>
+  </section>
+
+  <section id="step-name" hidden>
+    <h2>내 이름을 골라요</h2>
+    <div id="nameList" class="grid"></div>
+    <button class="link" id="backClass">← 반 다시 고르기</button>
+  </section>
+
+  <section id="step-rec" hidden>
+    <div class="me"><b id="meLabel"></b> <button class="link" id="changeMe">바꾸기</button></div>
+    <div id="weekBox"></div>
+    <button id="recBtn" class="big">🎙️ 녹음 시작</button>
+    <div id="timer" hidden>00:00</div>
+    <div id="preview" hidden>
+      <p id="fileName" hidden></p>
+      <audio id="player" controls></audio>
+      <div class="row">
+        <button id="redo">다시 하기</button>
+        <button id="send" class="primary">보내기 ✉️</button>
+      </div>
+    </div>
+    <p id="msg"></p>
+    <details id="alt">
+      <summary>녹음 버튼이 안 되면?</summary>
+      <p>휴대폰 녹음 앱이나 카메라로 읽는 모습을 찍은 다음, 아래에서 파일을 골라 올려요. (20MB까지)</p>
+      <input type="file" id="fileIn" accept="audio/*,video/*">
+    </details>
+  </section>
+
+  <section id="step-done" hidden>
+    <div class="done">🎉</div>
+    <h2>잘 보냈어요!</h2>
+    <p id="doneText"></p>
+    <div id="stars"></div>
+    <button id="again" class="big">처음 화면으로</button>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_SEC = 20 * 60;
+let roster = [], goal = 5, me = null, blob = null, ext = 'webm';
+let rec = null, chunks = [], tick = null, t0 = 0;
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+function show(step) {
+  ['load', 'class', 'name', 'rec', 'done'].forEach(s => ($('step-' + s).hidden = s !== step));
+  window.scrollTo(0, 0);
+}
+function msg(text, isErr) { $('msg').textContent = text || ''; $('msg').className = isErr ? 'err' : ''; }
+function btn(text, fn) { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; return b; }
+async function api(params) {
+  const r = await fetch(API_URL + '?' + new URLSearchParams(params));
+  return r.json();
+}
+
+async function init() {
+  if (typeof API_URL === 'undefined' || !/^https:\/\//.test(API_URL)) {
+    $('loadMsg').textContent = '설정이 아직 안 됐어요. config.js에 웹앱 주소를 넣어주세요.';
+    return;
+  }
+  try {
+    const r = await api({ action: 'roster' });
+    if (!r.ok) throw new Error(r.error);
+    roster = r.roster; goal = r.goal;
+  } catch (e) {
+    $('loadMsg').textContent = '불러오지 못했어요 😢 잠시 뒤 새로고침 해주세요.';
+    return;
+  }
+  const saved = store.get('me');
+  if (saved && roster.some(s => s.cls === saved.cls && s.name === saved.name)) { me = saved; enterRec(); }
+  else renderClasses();
+}
+
+function renderClasses() {
+  const classes = [...new Set(roster.map(s => s.cls))];
+  $('classList').replaceChildren(...classes.map(c => btn(c, () => renderNames(c))));
+  show('class');
+}
+function renderNames(cls) {
+  const names = roster.filter(s => s.cls === cls).map(s => s.name);
+  $('nameList').replaceChildren(...names.map(n => btn(n, () => {
+    me = { cls, name: n }; store.set('me', me); enterRec();
+  })));
+  show('name');
+}
+$('backClass').onclick = renderClasses;
+$('changeMe').onclick = () => { stopRecording(true); renderClasses(); };
+
+async function enterRec() {
+  $('meLabel').textContent = me.cls + ' ' + me.name;
+  resetRec();
+  show('rec');
+  $('weekBox').textContent = '';
+  try {
+    const r = await api({ action: 'mine', cls: me.cls, name: me.name });
+    if (r.ok) $('weekBox').textContent = '이번 주 ' + r.count + ' / ' + r.goal + '번 했어요';
+  } catch (e) {}
+}
+function resetRec() {
+  blob = null;
+  $('preview').hidden = true; $('timer').hidden = true; $('fileName').hidden = true;
+  $('player').hidden = false; $('player').removeAttribute('src');
+  $('fileIn').value = '';
+  $('recBtn').textContent = '🎙️ 녹음 시작'; $('recBtn').classList.remove('on');
+  msg('');
+}
+
+/* ----- 녹음 ----- */
+function pickMime() {
+  if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+  for (const m of ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'])
+    if (MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+}
+function extFor(type) { return type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'; }
+function fmt(sec) { return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
+
+$('recBtn').onclick = async () => {
+  if (rec && rec.state === 'recording') { stopRecording(false); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    msg('이 기기에서는 녹음 버튼을 쓸 수 없어요. 아래 "녹음 버튼이 안 되면?"을 눌러주세요.', true);
+    $('alt').open = true; return;
+  }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) {
+    msg('마이크를 쓸 수 없어요. 마이크 허용을 눌렀는지 확인하거나, 아래 방법으로 올려주세요.', true);
+    $('alt').open = true; return;
+  }
+  resetRec();
+  const mime = pickMime();
+  rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    stream.getTracks().forEach(t => t.stop());
+    clearInterval(tick);
+    $('recBtn').textContent = '🎙️ 다시 녹음'; $('recBtn').classList.remove('on');
+    if (rec._cancel) return;
+    const type = (rec.mimeType || mime || 'audio/webm');
+    blob = new Blob(chunks, { type });
+    ext = extFor(type);
+    $('player').src = URL.createObjectURL(blob);
+    $('preview').hidden = false;
+    msg('들어보고 괜찮으면 보내기를 눌러요');
+  };
+  rec.start(1000);
+  t0 = Date.now();
+  $('timer').textContent = '00:00'; $('timer').hidden = false;
+  tick = setInterval(() => {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $('timer').textContent = fmt(s);
+    if (s >= MAX_SEC) stopRecording(false);
+  }, 500);
+  $('recBtn').textContent = '⏹️ 다 읽었어요 (멈추기)'; $('recBtn').classList.add('on');
+  msg('소리 내서 읽어요 📖');
+};
+function stopRecording(cancel) {
+  if (rec && rec.state === 'recording') { rec._cancel = cancel; rec.stop(); }
+}
+
+/* ----- 파일로 올리기 ----- */
+function mimeFromName(n) {
+  const e = (n.split('.').pop() || '').toLowerCase();
+  return ({ m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', aac: 'audio/aac', ogg: 'audio/ogg', webm: 'audio/webm',
+            '3gp': 'video/3gpp', amr: 'audio/amr', mp4: 'video/mp4', mov: 'video/quicktime' })[e] || '';
+}
+$('fileIn').onchange = () => {
+  const f = $('fileIn').files[0];
+  if (!f) return;
+  stopRecording(true);
+  if (f.size > MAX_BYTES) { msg('파일이 너무 커요 (20MB까지). 짧게 다시 찍거나 녹음으로 해주세요.', true); $('fileIn').value = ''; return; }
+  const type = f.type || mimeFromName(f.name);
+  if (!/^(audio|video)\//.test(type)) { msg('녹음 파일이나 영상만 올릴 수 있어요.', true); $('fileIn').value = ''; return; }
+  blob = new Blob([f], { type });
+  ext = (f.name.split('.').pop() || 'bin').toLowerCase();
+  $('timer').hidden = true;
+  $('fileName').textContent = '📎 ' + f.name + ' (' + (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + 'KB' : Math.round(f.size / 1048576 * 10) / 10 + 'MB') + ')';
+  $('fileName').hidden = false;
+  if (type.startsWith('audio')) { $('player').src = URL.createObjectURL(blob); $('player').hidden = false; }
+  else $('player').hidden = true;
+  $('preview').hidden = false;
+  msg('');
+};
+
+/* ----- 보내기 ----- */
+function toB64(b) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result).split(',')[1] || '');
+    fr.onerror = rej;
+    fr.readAsDataURL(b);
+  });
+}
+$('redo').onclick = () => { resetRec(); };
+$('send').onclick = async () => {
+  if (!blob) return;
+  if (blob.size > MAX_BYTES) { msg('파일이 너무 커요 (20MB까지)', true); return; }
+  $('send').disabled = true; $('redo').disabled = true;
+  msg('보내는 중... 화면을 끄지 말고 기다려요 ⏳');
+  try {
+    const data = await toB64(blob);
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ cls: me.cls, name: me.name, mime: blob.type || 'audio/webm', ext, data }),
+    });
+    const r = await res.json();
+    if (!r.ok) throw new Error(r.error || '알 수 없는 오류');
+    showDone(r.count, r.goal);
+  } catch (e) {
+    msg('못 보냈어요 😢 ' + e.message + ' / 다시 한 번 눌러주세요', true);
+  } finally {
+    $('send').disabled = false; $('redo').disabled = false;
+  }
+};
+function showDone(count, g) {
+  $('doneText').textContent = count >= g
+    ? '이번 주 숙제 완료! 정말 잘했어요 🏆'
+    : '이번 주 ' + count + '번 했어요. ' + (g - count) + '번 남았어요!';
+  let s = '';
+  for (let i = 0; i < Math.max(g, count); i++) s += i < count ? '⭐' : '☆';
+  $('stars').textContent = s;
+  show('done');
+}
+$('again').onclick = enterRec;
+
+init();
+</script>
+</body>
+</html>

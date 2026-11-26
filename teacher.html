@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>📊 독서 인증 현황</title>
+<script src="config.js"></script>
+<style>
+  :root { --main:#ff8a3d; --ok:#22a55a; --okbg:#e7f7ee; --bg:#f6f6f8; --line:#e6e6ea; --sub:#7a7a80; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:var(--bg); color:#222; }
+  main { max-width:900px; margin:0 auto; padding:16px 12px 60px; }
+  h1 { font-size:22px; margin:6px 0 14px; display:flex; align-items:center; gap:8px; }
+  h1 .sp { flex:1; }
+  button { font:inherit; cursor:pointer; border:0; border-radius:10px; background:#fff; padding:8px 12px; }
+  .card { background:#fff; border-radius:14px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.05); }
+  #login { max-width:340px; margin:60px auto; text-align:center; }
+  #login input { width:100%; padding:12px; font-size:16px; border:1px solid var(--line); border-radius:10px; margin:10px 0; }
+  #login button { width:100%; background:var(--main); color:#fff; padding:12px; font-weight:700; }
+  .bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .month { font-size:18px; font-weight:700; min-width:120px; text-align:center; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:10px; }
+  .chips button { white-space:nowrap; border:1px solid var(--line); font-size:14px; }
+  .chips button.on { background:#222; color:#fff; border-color:#222; }
+  .tabs { display:flex; gap:4px; overflow-x:auto; border-bottom:2px solid var(--line); margin-bottom:12px; }
+  .tabs button { background:none; border-radius:0; padding:10px 14px; white-space:nowrap; color:var(--sub); font-weight:600; margin-bottom:-2px; border-bottom:2px solid transparent; }
+  .tabs button.on { color:#222; border-bottom-color:var(--main); }
+  .summary { margin:0 0 10px; color:var(--sub); }
+  .summary b { color:var(--ok); }
+  table { width:100%; border-collapse:collapse; background:#fff; border-radius:14px; overflow:hidden; }
+  th, td { padding:10px 6px; text-align:center; border-bottom:1px solid var(--line); font-size:14px; }
+  th { white-space:nowrap; background:#fafafa; color:var(--sub); font-weight:600; }
+  td.name { white-space:nowrap; min-width:64px; text-align:left; padding-left:14px; font-weight:600; cursor:pointer; text-decoration:underline dotted #bbb; }
+  tr.done td { background:var(--okbg); }
+  .d { display:inline-block; min-width:22px; height:22px; line-height:22px; border-radius:11px; font-size:12px; color:#ccc; }
+  .d.y { background:var(--main); color:#fff; font-weight:700; }
+  .cnt { font-weight:700; white-space:nowrap; }
+  .meter { height:6px; background:#eee; border-radius:3px; margin-top:4px; overflow:hidden; }
+  .meter i { display:block; height:100%; background:var(--main); }
+  tr.done .meter i { background:var(--ok); }
+  .cls-block { margin-bottom:14px; }
+  .cls-block h3 { margin:0 0 8px; font-size:16px; }
+  .names { display:flex; flex-wrap:wrap; gap:6px; }
+  .names span { background:var(--okbg); color:#156b3a; padding:6px 10px; border-radius:16px; font-size:14px; }
+  .names.no span { background:#f1f1f3; color:#555; }
+  .hint { color:var(--sub); font-size:13px; }
+  @media (max-width:480px) { th, td { padding:8px 2px; font-size:12px; } td.name { padding-left:8px; min-width:52px; } .d { min-width:20px; height:20px; line-height:20px; } }
+  #status { color:var(--sub); text-align:center; margin:12px 0; }
+  .err { color:#d33 !important; }
+  /* 모달 */
+  #modal { position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex; align-items:flex-end; justify-content:center; z-index:10; }
+  #modal[hidden] { display:none; }
+  .sheet { background:#fff; width:100%; max-width:560px; max-height:90vh; overflow:auto; border-radius:18px 18px 0 0; padding:18px 16px 30px; }
+  @media (min-width:600px) { #modal { align-items:center; } .sheet { border-radius:18px; } }
+  .sheet h2 { margin:0 0 4px; font-size:20px; display:flex; }
+  .sheet h2 span { flex:1; }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr) 44px; gap:4px; margin:14px 0; }
+  .cal div { aspect-ratio:1; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:13px; }
+  .cal .h { aspect-ratio:auto; color:var(--sub); font-size:12px; padding:4px 0; }
+  .cal .day { background:#f6f6f8; }
+  .cal .day.y { background:var(--main); color:#fff; font-weight:700; }
+  .cal .day small { font-size:10px; }
+  .cal .wk { background:none; color:var(--sub); font-size:12px; }
+  .cal .wk.ok { color:var(--ok); font-weight:700; }
+  .rec { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .rec .when { flex:1; }
+  .rec button { background:#f1f1f3; }
+  .rec audio, .rec video { width:100%; max-height:320px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="login" class="card">
+    <h2>📊 선생님 화면</h2>
+    <p class="hint">설정 시트에 적은 비밀번호를 넣어주세요</p>
+    <input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password">
+    <button id="loginBtn">들어가기</button>
+    <p id="loginMsg" class="err"></p>
+  </div>
+
+  <div id="app" hidden>
+    <h1>📊 독서 인증 현황 <span class="sp"></span><button id="refresh" title="새로고침">🔄</button><button id="logout">나가기</button></h1>
+    <div class="bar">
+      <button id="prevM">◀</button><span class="month" id="monthLabel"></span><button id="nextM">▶</button>
+    </div>
+    <div class="chips" id="weeks"></div>
+    <div class="tabs" id="tabs"></div>
+    <div id="status"></div>
+    <div id="content"></div>
+  </div>
+</main>
+
+<div id="modal" hidden>
+  <div class="sheet">
+    <h2><span id="mTitle"></span><button id="mClose">✕</button></h2>
+    <div class="hint" id="mSub"></div>
+    <div class="cal" id="mCal"></div>
+    <div id="mList"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DOW = ['월', '화', '수', '목', '금', '토', '일'];
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const mondayOf = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+const md = s => Number(s.slice(5, 7)) + '/' + Number(s.slice(8, 10));
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+
+let pw = '', data = null, byKey = new Map(), weeks = [], weekStart = null, tab = null;
+const now = new Date();
+let ym = { y: now.getFullYear(), m: now.getMonth() };
+
+const ss = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} },
+};
+async function api(params) {
+  const r = await fetch(API_URL + '?' + new URLSearchParams(params));
+  return r.json();
+}
+function status(t, isErr) { $('status').textContent = t || ''; $('status').className = isErr ? 'err' : ''; }
+
+/* ----- 로그인 ----- */
+async function login(p) {
+  pw = p;
+  $('loginMsg').textContent = '확인 중...';
+  const ok = await load(true);
+  if (ok) {
+    ss.set('pw', pw); $('login').hidden = true; $('app').hidden = false;
+    const on = $('weeks').querySelector('.on');
+    if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+}
+$('loginBtn').onclick = () => login($('pw').value.trim());
+$('pw').onkeydown = e => { if (e.key === 'Enter') $('loginBtn').onclick(); };
+$('logout').onclick = () => { ss.set('pw', null); pw = ''; $('app').hidden = true; $('login').hidden = false; $('pw').value = ''; $('loginMsg').textContent = ''; };
+$('refresh').onclick = () => load();
+$('prevM').onclick = () => { ym = ym.m === 0 ? { y: ym.y - 1, m: 11 } : { y: ym.y, m: ym.m - 1 }; weekStart = null; load(); };
+$('nextM').onclick = () => { ym = ym.m === 11 ? { y: ym.y + 1, m: 0 } : { y: ym.y, m: ym.m + 1 }; weekStart = null; load(); };
+
+/* ----- 데이터 ----- */
+async function load(fromLogin) {
+  if (typeof API_URL === 'undefined' || !/^https:\/\//.test(API_URL)) {
+    $('loginMsg').textContent = 'config.js에 웹앱 주소를 먼저 넣어주세요.'; return false;
+  }
+  const first = new Date(ym.y, ym.m, 1), last = new Date(ym.y, ym.m + 1, 0);
+  const from = mondayOf(first), to = addDays(mondayOf(last), 6);
+  status('불러오는 중...');
+  let r;
+  try { r = await api({ action: 'data', pw, from: ymd(from), to: ymd(to) }); }
+  catch (e) { r = { ok: false, error: '서버에 연결하지 못했어요' }; }
+  if (!r.ok) {
+    if (fromLogin) $('loginMsg').textContent = r.error;
+    else if (/비밀번호/.test(r.error)) $('logout').onclick();
+    else status(r.error, true);
+    return false;
+  }
+  data = r;
+  byKey = new Map();
+  for (const x of r.records) {
+    const k = x.cls + '|' + x.name;
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(x);
+  }
+  weeks = [];
+  for (let w = from; w <= to; w = addDays(w, 7)) weeks.push(w);
+  if (!weekStart || !weeks.some(w => +w === +weekStart)) {
+    const tm = mondayOf(new Date());
+    weekStart = weeks.find(w => +w === +tm) || weeks[0];
+  }
+  const classes = [...new Set(r.roster.map(s => s.cls))];
+  if (!tab || (tab !== '__win' && !classes.includes(tab))) tab = classes[0] || '__win';
+  status('');
+  render();
+  return true;
+}
+
+function weekDays() { return [...Array(7)].map((_, i) => ymd(addDays(weekStart, i))); }
+function weekRecs(s, days) {
+  return (byKey.get(s.cls + '|' + s.name) || []).filter(x => x.d >= days[0] && x.d <= days[6]);
+}
+
+/* ----- 화면 ----- */
+function render() {
+  $('monthLabel').textContent = ym.y + '년 ' + (ym.m + 1) + '월';
+  $('weeks').replaceChildren(...weeks.map(w => {
+    const a = ymd(w), b = ymd(addDays(w, 6));
+    return el('button', { class: +w === +weekStart ? 'on' : '', onclick: () => { weekStart = w; render(); } }, md(a) + ' ~ ' + md(b));
+  }));
+  const on = $('weeks').querySelector('.on');
+  if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  const classes = [...new Set(data.roster.map(s => s.cls))];
+  const tabList = [...classes.map(c => [c, c]), ['__win', '🏆 달성자']];
+  $('tabs').replaceChildren(...tabList.map(([id, label]) =>
+    el('button', { class: id === tab ? 'on' : '', onclick: () => { tab = id; render(); } }, label)));
+  if (!data.roster.length) { $('content').replaceChildren(el('p', { class: 'hint' }, '학생명단 시트에 학생을 먼저 넣어주세요.')); return; }
+  $('content').replaceChildren(tab === '__win' ? renderWinners(classes) : renderClass(tab));
+}
+
+function renderClass(cls) {
+  const days = weekDays(), goal = data.goal;
+  const students = data.roster.filter(s => s.cls === cls);
+  let doneN = 0;
+  const rows = students.map(s => {
+    const recs = weekRecs(s, days);
+    const n = recs.length;
+    if (n >= goal) doneN++;
+    const cells = days.map(d => {
+      const c = recs.filter(x => x.d === d).length;
+      return el('td', {}, el('span', { class: 'd' + (c ? ' y' : '') }, c ? String(c) : '·'));
+    });
+    return el('tr', { class: n >= goal ? 'done' : '' },
+      el('td', { class: 'name', onclick: () => openStudent(s) }, s.name),
+      cells,
+      el('td', {}, el('div', { class: 'cnt' }, n + '/' + goal + (n >= goal ? ' ✅' : '')),
+        el('div', { class: 'meter' }, el('i', { style: 'width:' + Math.min(100, n / goal * 100) + '%' }))));
+  });
+  return el('div', {},
+    el('p', { class: 'summary' }, '이번 주 달성 ', el('b', {}, doneN + '명'), ' / 전체 ' + students.length + '명 · 이름을 누르면 달력과 녹음을 볼 수 있어요'),
+    el('div', { style: 'overflow-x:auto' },
+      el('table', {},
+        el('thead', {}, el('tr', {}, el('th', { style: 'text-align:left;padding-left:14px' }, '이름'),
+          days.map((d, i) => el('th', {}, DOW[i], el('br'), md(d))), el('th', {}, '합계'))),
+        el('tbody', {}, rows))));
+}
+
+function renderWinners(classes) {
+  const days = weekDays(), goal = data.goal;
+  let total = 0, all = 0;
+  const blocks = classes.map(c => {
+    const st = data.roster.filter(s => s.cls === c).map(s => ({ s, n: weekRecs(s, days).length }));
+    const win = st.filter(x => x.n >= goal), rest = st.filter(x => x.n < goal);
+    total += win.length; all += st.length;
+    return el('div', { class: 'card cls-block' },
+      el('h3', {}, c + ' — 달성 ' + win.length + ' / ' + st.length + '명'),
+      win.length ? el('div', { class: 'names' }, win.map(x => el('span', {}, '🏆 ' + x.s.name + ' (' + x.n + ')')))
+                 : el('p', { class: 'hint' }, '아직 달성한 학생이 없어요'),
+      rest.length ? el('div', {}, el('p', { class: 'hint', style: 'margin:12px 0 6px' }, '아직이에요'),
+        el('div', { class: 'names no' }, rest.map(x => el('span', {}, x.s.name + ' ' + x.n + '/' + goal)))) : null);
+  });
+  return el('div', {},
+    el('p', { class: 'summary' }, md(days[0]) + ' ~ ' + md(days[6]) + ' 주간 목표(' + goal + '번) 달성: ', el('b', {}, total + '명'), ' / ' + all + '명'),
+    blocks);
+}
+
+/* ----- 학생 상세 ----- */
+function openStudent(s) {
+  const prefix = ym.y + '-' + pad(ym.m + 1);
+  const all = byKey.get(s.cls + '|' + s.name) || [];
+  const recs = all.filter(x => x.d.startsWith(prefix));
+  $('mTitle').textContent = s.cls + ' ' + s.name;
+  $('mSub').textContent = (ym.m + 1) + '월 총 ' + recs.length + '번 · 인증한 날 ' + new Set(recs.map(x => x.d)).size + '일';
+
+  const first = new Date(ym.y, ym.m, 1), last = new Date(ym.y, ym.m + 1, 0);
+  const cells = [...DOW.map(d => el('div', { class: 'h' }, d)), el('div', { class: 'h' }, '주')];
+  let w = mondayOf(first);
+  while (w <= last) {
+    let wkCount = 0;
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(w, i), ds = ymd(day);
+      const c = all.filter(x => x.d === ds).length;
+      wkCount += c;
+      if (day.getMonth() !== ym.m) { cells.push(el('div', {})); continue; }
+      cells.push(el('div', { class: 'day' + (c ? ' y' : '') }, String(day.getDate()), c ? el('small', {}, c + '번') : null));
+    }
+    cells.push(el('div', { class: 'wk' + (wkCount >= data.goal ? ' ok' : '') }, wkCount + '/' + data.goal));
+    w = addDays(w, 7);
+  }
+  $('mCal').replaceChildren(...cells);
+
+  const sorted = recs.slice().sort((a, b) => (b.d + b.t).localeCompare(a.d + a.t));
+  $('mList').replaceChildren(...(sorted.length ? sorted.map(x => {
+    const box = el('div', { class: 'rec' });
+    const day = new Date(Number(x.d.slice(0, 4)), Number(x.d.slice(5, 7)) - 1, Number(x.d.slice(8, 10)));
+    const play = el('button', {}, x.mime.startsWith('video') ? '▶ 영상 보기' : '▶ 듣기');
+    play.onclick = () => playRec(x, box, play);
+    box.append(el('span', { class: 'when' }, md(x.d) + '(' + DOW[(day.getDay() + 6) % 7] + ') ' + x.t), play);
+    return box;
+  }) : [el('p', { class: 'hint' }, '이번 달 제출이 없어요')]));
+  $('modal').hidden = false;
+}
+async function playRec(x, box, b) {
+  b.disabled = true; b.textContent = '불러오는 중...';
+  try {
+    const r = await api({ action: 'file', pw, id: x.id });
+    if (!r.ok) throw new Error(r.error);
+    const bin = atob(r.data), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], { type: r.mime }));
+    const media = r.mime.startsWith('video')
+      ? el('video', { controls: '', playsinline: '', src: url })
+      : el('audio', { controls: '', src: url });
+    b.remove();
+    box.append(media);
+    media.play().catch(() => {});
+  } catch (e) {
+    b.disabled = false; b.textContent = '다시 시도 (' + e.message + ')';
+  }
+}
+$('mClose').onclick = () => { $('modal').hidden = true; $('mList').replaceChildren(); };
+$('modal').onclick = e => { if (e.target === $('modal')) $('mClose').onclick(); };
+
+/* ----- 시작 ----- */
+const saved = ss.get('pw');
+if (saved) login(saved);
+</script>
+</body>
+</html>
